@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3D Druckplaner</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f0f0f0;
+      text-align: center;
+      margin: 0;
+      padding: 20px;
+    }
+    h2 {
+      margin-top: 0;
+    }
+    .controls {
+      margin-bottom: 20px;
+    }
+    .container {
+      width: 100%;
+      max-width: 900px;
+      height: 900px;
+      position: relative;
+      margin: 0 auto;
+      background: white;
+      border-radius: 8px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+      overflow: hidden;
+    }
+    .line {
+      position: absolute;
+      left: 10%;
+      width: 80%;
+      height: 60px;
+      border-top: 1px dashed #bbb;
+    }
+    .balken {
+      width: 80%;
+      padding: 15px;
+      background: #FF9800;
+      color: white;
+      position: absolute;
+      left: 10%;
+      cursor: ns-resize;
+      border-radius: 6px;
+      text-align: center;
+      user-select: none;
+      font-weight: bold;
+      transition: box-shadow 0.2s;
+    }
+    .balken:hover {
+      box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+    }
+    .balken:active {
+      opacity: 0.9;
+    }
+    button {
+      margin: 5px;
+      padding: 8px 12px;
+      background: #FF9800;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    button:hover {
+      background: #E68900;
+    }
+    #datum {
+      font-weight: bold;
+      margin: 0 10px;
+    }
+  </style>
+</head>
+<body>
+
+<h2>3D Druckplaner</h2>
+
+<div class="controls">
+  <button onclick="tagWechseln(-1)">⬅️ Gestern</button>
+  <span id="datum">2026-03-23</span>
+  <button onclick="tagWechseln(1)">Morgen ➡️</button>
+  <button onclick="neuerBalken()">➕ Neuer Balken</button>
+</div>
+
+<div class="container" id="container"></div>
+
+<script>
+let current = null;
+let offsetY = 0;
+let raster = 70;
+let aktuellesDatum = new Date();
+let container = document.getElementById("container");
+
+function formatDatum(d) {
+  return d.toISOString().split("T")[0];
+}
+
+function anzeigen() {
+  let key = formatDatum(aktuellesDatum);
+  document.getElementById("datum").innerText = key;
+  container.innerHTML = "";
+  
+  // Rasterlinien
+  for (let i = 0; i < 20; i++) {
+    let line = document.createElement("div");
+    line.className = "line";
+    line.style.top = (i * raster) + "px";
+    container.appendChild(line);
+  }
+  
+  let daten = JSON.parse(localStorage.getItem(key)) || [];
+  
+  // Wenn keine Balken: automatisch 10 Balken
+  if (daten.length === 0) {
+    for (let i = 0; i < 10; i++) {
+      daten.push({
+        text: "Balken " + (i+1),
+        top: i * raster + 10
+      });
+    }
+  }
+  
+  daten.forEach(item => createBalken(item.text, item.top));
+  speichern();
+}
+
+function createBalken(text, top) {
+  let div = document.createElement("div");
+  div.className = "balken";
+  div.contentEditable = true;
+  div.innerText = text;
+  div.style.top = top + "px";
+  
+  // Drag
+  div.addEventListener("mousedown", function(e) {
+    current = div;
+    offsetY = e.clientY - div.offsetTop;
+  });
+  
+  // Text speichern
+  div.addEventListener("input", speichern);
+  
+  // Doppelklick = löschen
+  div.addEventListener("dblclick", function() {
+    div.remove();
+    speichern();
+  });
+  
+  container.appendChild(div);
+}
+
+function neuerBalken() {
+  let maxTop = 0;
+  document.querySelectorAll(".balken").forEach(b => {
+    if (b.offsetTop > maxTop) maxTop = b.offsetTop;
+  });
+  let top = maxTop + raster;
+  createBalken("Neuer Balken", top);
+  speichern();
+}
+
+// Bewegen (nur vertikal)
+document.addEventListener("mousemove", function(e) {
+  if (current) {
+    current.style.top = (e.clientY - offsetY) + "px";
+  }
+});
+
+// Loslassen → snap + speichern
+document.addEventListener("mouseup", function() {
+  if (current) {
+    let y = current.offsetTop;
+    let snapped = Math.round(y / raster) * raster + 10;
+    current.style.top = snapped + "px";
+    speichern();
+  }
+  current = null;
+});
+
+function speichern() {
+  let key = formatDatum(aktuellesDatum);
+  let balken = document.querySelectorAll(".balken");
+  let daten = [];
+  balken.forEach(el => {
+    daten.push({
+      text: el.innerText,
+      top: el.offsetTop
+    });
+  });
+  localStorage.setItem(key, JSON.stringify(daten));
+}
+
+function tagWechseln(richtung) {
+  aktuellesDatum.setDate(aktuellesDatum.getDate() + richtung);
+  anzeigen();
+}
+
+anzeigen();
+</script>
+
+</body>
+</html>
